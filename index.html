@@ -67,7 +67,8 @@ body:not(.pg-work) #nav a,body:not(.pg-work) #nav button{pointer-events:auto}
 #home.clockon #ring,#home.clockon #ringDot{display:none}
 #stage{position:sticky;top:0;height:100vh;display:flex;align-items:center;justify-content:center;overflow:hidden}
 #dialWrap{width:min(78vw,78vh);max-width:860px;aspect-ratio:1}
-#dial{width:100%;height:100%;overflow:visible;display:block;touch-action:none}
+/* 시계 그림은 화면 전체를 덮어요: 던진 원이 시계판 밖으로 나가도 잘리지 않게 (사파리는 SVG 밖으로 나간 부분을 잘라요). 시계판 자리는 #dialWrap 그대로 */
+#dial{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;display:block;touch-action:none}
 #dial .hand{stroke-linecap:butt}
 #dial .hand,#dial .hub,#dial .rtxt,#dial .cmp,#dial .cmpN,#dial .deco{pointer-events:none}
 #cpop{position:fixed;left:0;top:0;z-index:150;pointer-events:none;opacity:0;transform:translateY(6px);transition:opacity .18s,transform .18s}
@@ -2684,6 +2685,13 @@ function landingSec(b){
 }
 
 /* ================= 시계 랜딩 (원래 Clock) — 켜고 끌 수 있어요 ================= */
+/* 시계판(1000×1000) 자리 = #dialWrap. 그림(SVG)은 화면 전체에 깔고 viewBox로 같은 자리에 맞춰요 */
+function dbox(){return document.getElementById('dialWrap').getBoundingClientRect();}
+function fitDial(){const d=document.getElementById('dial'),st=document.getElementById('stage');if(!d||!st)return;
+  const w=dbox(),s=st.getBoundingClientRect();if(!(w.width>0)||!(s.width>0))return;const k=1000/w.width;
+  d.setAttribute('viewBox',(-(w.left-s.left)*k).toFixed(2)+' '+(-(w.top-s.top)*k).toFixed(2)+' '+(s.width*k).toFixed(2)+' '+(s.height*k).toFixed(2));}
+window.addEventListener('resize',fitDial);
+if(window.ResizeObserver){const fro=new ResizeObserver(()=>fitDial());requestAnimationFrame(()=>{const a=document.getElementById('stage'),b=document.getElementById('dialWrap');if(a)fro.observe(a);if(b)fro.observe(b);});}
 const CLK=(function(){
   const D={R:330,hub:8,cs:1,h:{len:165,w:12.5,c:'#0A0A0A'},m:{len:272,w:3.4,c:'#0A0A0A'},
     s:{on:true,len:288,tail:42,w:1.3,c:'#0A0A0A',op:42},ini:{mode:'ini',size:34,tsize:17,auto:true,c:'#FFFFFF'},
@@ -2917,7 +2925,7 @@ const CLK=(function(){
     if(!pop||!popOn||!e)return;
     const w=pop.offsetWidth||(+C.pop.w||260),h=pop.offsetHeight||w*.75,gap=22,W=window.innerWidth,H=window.innerHeight;
     /* 사진은 시계 바깥쪽으로 떠요: 시침·가운데·다른 원을 가리지 않게 */
-    const br=dial.getBoundingClientRect(),ox=br.left+br.width/2,oy=br.top+br.height/2;
+    const br=dbox(),ox=br.left+br.width/2,oy=br.top+br.height/2;
     const dx=e.clientX-ox,dy=e.clientY-oy,dd=Math.hypot(dx,dy)||1,ux=dx/dd,uy=dy/dd;
     const fits=(x,y)=>x>=12&&y>=12&&x+w<=W-12&&y+h<=H-12;
     const side=ux>=0?1:-1,ver=uy>=0?1:-1;
@@ -3062,12 +3070,12 @@ const CLK=(function(){
   }
   /* 끌어서 놓기 · 지나가는 자리의 원은 밀려나요 */
   /* 화면에 보이는 영역(뷰박스 좌표). 흩어진 원과 던진 원은 시계판 밖 화면 전체를 써요 */
-  function VB(inner){const r=dial.getBoundingClientRect(),st=el('stage').getBoundingClientRect(),k=1000/Math.max(1,r.width);
+  function VB(inner){const r=dbox(),st=el('stage').getBoundingClientRect(),k=1000/Math.max(1,r.width);
     const W=Math.min(window.innerWidth,st.right),H=Math.min(window.innerHeight,st.bottom);
     /* inner: 처음 흩어 놓을 때만 화면 가운데 2/3 안에 (양옆 1/6씩 비워요). 던지고 끌 때는 화면 전체를 써요 */
     const L0=Math.max(0,st.left),SW=W-L0,m=inner?SW/6:18;
     return{x0:(L0+m-r.left)*k,x1:(L0+SW-m-r.left)*k,y0:(Math.max(0,st.top)+56-r.top)*k,y1:(H-18-r.top)*k};}
-  function toVB(e){const b=dial.getBoundingClientRect();return[(e.clientX-b.left)/b.width*1000,(e.clientY-b.top)/b.height*1000];}
+  function toVB(e){const b=dbox();return[(e.clientX-b.left)/b.width*1000,(e.clientY-b.top)/b.height*1000];}
   function writePos(n,x,y){C.pos[n.id]=[x,y];
     if(SC>0){const kf=Math.floor(SC),s=n.s||0,tgt=(s>0.5)?frame(kf+1):(kf>=1?frame(kf):null);if(tgt)tgt[n.j]=[x,y];}}
   function setP(n,x,y){x=clamp(x,30,970);y=clamp(y,30,970);writePos(n,x,y);n.x=x;n.y=y;n.ang=Math.atan2(y-CY,x-CX)*180/Math.PI;place(n);}
@@ -3098,7 +3106,7 @@ const CLK=(function(){
     const B=VB(),x=clamp(p[0]-DRAG.dx,B.x0+n.r,B.x1-n.r),y=clamp(p[1]-DRAG.dy,B.y0+n.r,B.y1-n.r);
     n.qx=x;n.qy=y;n.x=x;n.y=y;
     DRAG.q.push([e.clientX,e.clientY,now]);while(DRAG.q.length>2&&now-DRAG.q[0][2]>70)DRAG.q.shift();
-    const f=DRAG.q[0],dq=Math.max(8,now-f[2]),kv=1000/Math.max(1,dial.getBoundingClientRect().width);
+    const f=DRAG.q[0],dq=Math.max(8,now-f[2]),kv=1000/Math.max(1,dbox().width);
     n.vx=(e.clientX-f[0])/dq*kv;n.vy=(e.clientY-f[1])/dq*kv;DRAG.lt=now;
     if(HOV){HOV=null;}
   }
@@ -3290,7 +3298,7 @@ const CLK=(function(){
     if(SX.on&&(SX.back||(SX.kind!=='hit'&&now-SX.t0<SX.dur)))return;
     const Lv=HIT[C.hitLv]||HIT.easy,f=hq[0],dq=Math.max(8,now-f[2]);
     const vsx=(e.clientX-f[0])/dq,vsy=(e.clientY-f[1])/dq,spd=Math.hypot(vsx,vsy);
-    const kv=1000/Math.max(1,dial.getBoundingClientRect().width);
+    const kv=1000/Math.max(1,dbox().width);
     nodes.forEach(n=>{
       if(n.vis<=.15)return;
       const R=n.r+3,in0=Math.hypot(pv[0]-n.x,pv[1]-n.y)<=R,in1=Math.hypot(p[0]-n.x,p[1]-n.y)<=R;
@@ -3330,7 +3338,7 @@ const CLK=(function(){
     const now=performance.now(),p=toVB(e);
     SW.moved=Math.max(SW.moved,Math.hypot(e.clientX-SW.cx,e.clientY-SW.cy));
     SW.q.push([e.clientX,e.clientY,now]);while(SW.q.length>2&&now-SW.q[0][2]>50)SW.q.shift();
-    const f=SW.q[0],dq=Math.max(8,now-f[2]),kv=1000/Math.max(1,dial.getBoundingClientRect().width);
+    const f=SW.q[0],dq=Math.max(8,now-f[2]),kv=1000/Math.max(1,dbox().width);
     const vx=(e.clientX-f[0])/dq*kv,vy=(e.clientY-f[1])/dq*kv;
     if(SW.moved>4){swept=true;if(popOn)hidePop();HOV=null;
       /* 이전 점에서 지금 점까지 쓸고 지나간 길 전체로 밀어요 (빠르게 끌어도 빠뜨리지 않게) */
@@ -3351,7 +3359,7 @@ const CLK=(function(){
     if(C.trig.click&&!(SX.on&&SX.back))burst('click',toVB(e));
   });
   function scrollNeeded(){return !!(C.trig.scroll||C.grow);}
-  function sizeScroll(){el('homeScroll').style.height=scrollNeeded()?'400vh':'100vh';hint.style.display=scrollNeeded()?'':'none';}
+  function sizeScroll(){el('homeScroll').style.height=scrollNeeded()?'400vh':'100vh';hint.style.display=scrollNeeded()?'':'none';dial.style.touchAction=scrollNeeded()?'pan-y':'none';fitDial();}
   function hands(){
     /* 원 위에 잠깐 머물러야 시침이 그 원을 가리켜요 (지나가기만 하면 안 움직여요) */
     /* 한 번 가리키기 시작하면, 옆 원으로 옮겨 갈 때는 시간으로 돌아가지 않고 바로 옆 원을 가리켜요.
