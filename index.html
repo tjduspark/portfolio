@@ -2759,7 +2759,9 @@ const CLK=(function(){
     [sHand,mHand,hHand,hub].forEach(x=>dial.appendChild(x));
     /* 나침반 바늘 (바늘 모양을 「나침반」으로 고르면 시계 바늘 대신 보여요) */
     {const g=sv('g',{'class':'cmp'}),sh=sv('line',{}),cr=sv('line',{}),hl=sv('path',{}),hr=sv('path',{}),rg=sv('circle',{fill:'none'}),nt=sv('text',{'class':'cmpN','text-anchor':'middle','dominant-baseline':'central'});
-     nt.textContent='N';g.append(rg,sh,cr,hl,hr);dial.appendChild(g);dial.appendChild(nt);CP={g,sh,cr,hl,hr,rg,nt};}
+     nt.textContent='N';g.append(rg,sh,cr,hl,hr);dial.appendChild(g);dial.appendChild(nt);CP={g,sh,cr,hl,hr,rg,nt};
+     /* 아이폰: 가운데를 누르면 방향 센서 허용을 물어요 (안 누르면 위쪽이 북쪽) */
+     if(iosNeedsAsk()){const hit=sv('circle',{cx:CX,cy:CY,r:90,fill:'transparent'});hit.addEventListener('click',askIOS);dial.appendChild(hit);CP.hit=hit;}}
     nodes.forEach(n=>dial.appendChild(n.lb));   /* 호버 제목은 맨 위: 원형 텍스트·원·바늘과 겹쳐도 위에 보여요 */
     built=true;rtBuild();decoBuild();
   }
@@ -2948,7 +2950,7 @@ const CLK=(function(){
   function styleCompass(){
     if(!CP)return;const k=C.cmp,on=C.needle==='compass';
     [sHand,mHand,hHand,hub].forEach(x=>x.style.display=on?'none':'');
-    CP.g.style.display=on?'':'none';CP.nt.style.display=on&&k.N?'':'none';if(!on)return;
+    CP.g.style.display=on?'':'none';CP.nt.style.display=on&&k.N?'':'none';if(CP.hit)CP.hit.style.display=on&&k.real!==false?'':'none';if(!on)return;
     const c=k.c||'#0A0A0A',w=+k.w||1.6,L=+k.len||300,T=+k.tail||0,H=+k.head||46,HW=+k.hw||11,tip=CY-L,base=tip+H,notch=tip+H*.78;
     /* 바늘은 위(북쪽)를 향한 모양으로 그리고, 통째로 돌려요 */
     CP.sh.setAttribute('x1',CX);CP.sh.setAttribute('y1',CY+T);CP.sh.setAttribute('x2',CX);CP.sh.setAttribute('y2',k.style==='open'?base:notch);
@@ -3360,6 +3362,24 @@ const CLK=(function(){
   });
   function scrollNeeded(){return !!(C.trig.scroll||C.grow);}
   function sizeScroll(){el('homeScroll').style.height=scrollNeeded()?'400vh':'100vh';hint.style.display=scrollNeeded()?'':'none';dial.style.touchAction=scrollNeeded()?'pan-y':'none';fitDial();}
+  /* ---- 진짜 나침반: 휴대폰 방향 센서 (위치 허용은 쓰지 않아요) ----
+     안드로이드는 허용 창 없이 바로, 아이폰은 시계 가운데를 눌렀을 때 한 번만 허용을 물어요.
+     센서가 없는 컴퓨터에서는 화면 위쪽을 북쪽으로 봐요 */
+  let HEAD=null,headT=0,hVel=0,hLast=0,iosAsked=false,sensOn=false;
+  const realOn=()=>C.needle==='compass'&&C.cmp.real!==false;
+  function scrAng(){return (screen.orientation&&typeof screen.orientation.angle==='number')?screen.orientation.angle:(+window.orientation||0);}
+  function onOri(e){let h=null;
+    if(typeof e.webkitCompassHeading==='number'&&e.webkitCompassHeading>=0)h=e.webkitCompassHeading;   /* 아이폰 */
+    else if((e.absolute||e.type==='deviceorientationabsolute')&&typeof e.alpha==='number')h=360-e.alpha;   /* 안드로이드 */
+    if(h==null||isNaN(h))return;HEAD=(h+scrAng()+720)%360;headT=performance.now();}
+  function sensStart(){if(sensOn)return;sensOn=true;
+    if('ondeviceorientationabsolute' in window)window.addEventListener('deviceorientationabsolute',onOri);
+    window.addEventListener('deviceorientation',onOri);}
+  const iosNeedsAsk=()=>typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function';
+  function askIOS(e){if(e)e.stopPropagation();if(iosAsked||!realOn()||(HEAD!=null&&performance.now()-headT<3000))return;iosAsked=true;
+    try{DeviceOrientationEvent.requestPermission().then(st=>{if(st==='granted')sensStart();}).catch(()=>{});}catch(x){}}
+  /* 화면에서 북쪽이 있는 각도 (위 = -90). 센서가 없거나 3초 넘게 소식이 없으면 위쪽 */
+  function northAng(){return (HEAD!=null&&realOn()&&performance.now()-headT<3000)?-90-HEAD:-90;}
   function hands(){
     /* 원 위에 잠깐 머물러야 시침이 그 원을 가리켜요 (지나가기만 하면 안 움직여요) */
     /* 한 번 가리키기 시작하면, 옆 원으로 옮겨 갈 때는 시간으로 돌아가지 않고 바로 옆 원을 가리켜요.
@@ -3369,7 +3389,7 @@ const CLK=(function(){
     if(hv&&(nw0-HOVt>=dw||(AIM&&nw0<aimUntil))){AIM=hv;aimUntil=nw0+800;}
     else if(AIM&&(nw0>=aimUntil||AIM.vis<=.15))AIM=null;
     if(AIM&&hv===AIM)aimUntil=nw0+800;
-    const t=nowAngles(),cmp=C.needle==='compass',tgt=AIM?AIM.ang:(cmp&&C.cmp.rest!=='time'?-90:t.h);
+    const t=nowAngles(),cmp=C.needle==='compass',tgt=AIM?AIM.ang:(cmp&&C.cmp.rest!=='time'?northAng():t.h);
     if(hCur===null)hCur=tgt;
     const d=((tgt-hCur+540)%360)-180;
     /* 처음 열 때 바늘이 한 바퀴 빙글 돌고 자리를 잡아요 (부드럽게 멈춤, 튕김 없음) */
@@ -3377,9 +3397,11 @@ const CLK=(function(){
       if(it<1){const e=it<=0?0:1-Math.pow(1-it,3),a=tgt-360*(1-e);hCur=a;
         if(cmp)drawCompass(a);else{const ar=a*Math.PI/180;hHand.setAttribute('x2',CX+Math.cos(ar)*C.h.len);hHand.setAttribute('y2',CY+Math.sin(ar)*C.h.len);}
         if(cmp)return;}
-      else{INTRO=null;hCur=tgt;}}
+      else{INTRO=null;hCur=tgt;hVel=0;}}
     if(INTRO){}   /* 도는 중엔 바늘 따라가기를 쉬어요 */
-    else if(cmp){hCur+=d*0.16;if(Math.abs(d)<.05)hCur=tgt;drawCompass(hCur);}   /* 나침반은 늘 부드럽게 돌아요 */
+    else if(cmp){const nw=performance.now(),dt=Math.min(.05,Math.max(0,(nw-(hLast||nw))/1000));hLast=nw;
+      /* 진짜 나침반처럼: 살짝 지나쳤다가 흔들리며 자리를 잡아요 */
+      hVel+=(d*70-hVel*9)*dt;hCur+=hVel*dt;if(Math.abs(d)<.05&&Math.abs(hVel)<.5){hCur=tgt;hVel=0;}drawCompass(hCur);}
     else
     /* 빠르게 반응: 째깍 모드는 한 칸(6°)씩 빠르게, 부드러운 모드는 빠르게 미끄러져요 */
     if(C.tick){const nw=performance.now(),st=Math.abs(d)>60?18:(Math.abs(d)>20?12:6);if(nw-hStep>=22){hStep=nw;if(Math.abs(d)<=st)hCur=tgt;else hCur+=(d>0?st:-st);}}
@@ -3428,7 +3450,7 @@ const CLK=(function(){
   function start(){
     if(!built)build();
     if(!introDone){introDone=true;if(C.intro!==false)INTRO={t0:performance.now()+300,dur:1600};}   /* 페이지를 처음 열었을 때 한 번만 */
-    on=true;window.scrollTo(0,0);virt=0;lastY=0;T=0;SC=0;hCur=null;sizeScroll();lastInput=performance.now();
+    on=true;window.scrollTo(0,0);virt=0;lastY=0;T=0;SC=0;hCur=null;hVel=0;sizeScroll();sensStart();   /* 안드로이드는 바로 들어와요. 아이폰은 허용 전엔 소식이 없어요 */lastInput=performance.now();
     styleHands();styleRing();layout();
     window.addEventListener('scroll',onScroll,{passive:true});
     if(!raf)raf=requestAnimationFrame(tick);
@@ -3468,7 +3490,8 @@ const CLK=(function(){
         sn.appendChild(Sg([['serif','이탤릭 세리프'],['ring','원형 텍스트 폰트'],['site','사이트 글꼴']],()=>k.nFont,v=>{k.nFont=v;}));}
       sn.appendChild(Co('색',()=>k.c,v=>{k.c=v;}));
       sn.appendChild(Sg([['north','평소엔 북쪽(위)'],['time','평소엔 지금 시각']],()=>k.rest||'north',v=>{k.rest=v;}));
-      sn.appendChild(note('원 위에 머무르면 나침반이 그 원 쪽으로 돌아가요. 평소엔 위(북쪽)를 가리키거나, 시침처럼 지금 시각을 가리켜요.'));
+      sn.appendChild(Tg('휴대폰에선 진짜 북쪽 가리키기',()=>k.real!==false,v=>{k.real=v;}));
+      sn.appendChild(note('원 위에 머무르면 나침반이 그 원 쪽으로 돌아가요. 평소엔 북쪽을 가리키거나, 시침처럼 지금 시각을 가리켜요. 「진짜 북쪽」을 켜면 휴대폰 방향 센서로 실제 북쪽을 가리켜요(위치 허용은 묻지 않아요). 안드로이드는 바로, 아이폰은 방문자가 시계 가운데를 눌러 허용했을 때만이고, 컴퓨터는 센서가 없어서 위쪽이 북쪽이에요.'));
     }
     b.appendChild(sn);
     const sd=sec('장식 원');
