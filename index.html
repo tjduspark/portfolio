@@ -1506,6 +1506,8 @@ function layout(gl,o){
     if(x0>x1)return[0,0];const aw=gl.g[c]?gl.g[c][0]:gl.upm*.5;return[k*(1-f)*((x0+x1)/2-aw/2),k*(1-f)*((y0+y1)/2)];};
   const advU=c=>(gl.g[c]?gl.g[c][0]:gl.upm*.5)*sc(c),kern=(a,b)=>(gl.k[a+b]||0)*(sc(a)+sc(b))/2,man=o.kern||{};
   const mk=i=>(+man[i]||0)/1000*fs;
+  /* 글자 하나 미세 조정 o.adj = {i:{dy(1000=글자 크기, +위), rot(도, +시계 방향)}} */
+  const AJ=o.adj||{},ajDy=i=>(AJ[i]&&+AJ[i].dy||0)/1000*fs,ajRot=i=>(AJ[i]&&+AJ[i].rot||0)*Math.PI/180;
   const ovL=c=>{let m=0;for(const q of glyphPts(gl,c))if(q[0]<m)m=q[0];return -m;};
   const tk=o.tuck!==false,tuck=(a,b)=>tk&&a!==' '&&b!==' '&&ovL(b)>gl.upm*.1;   /* y·g·j 꼬리가 앞 글자 밑으로 들어가는 짝은 붙은 채로 */
   const units=[];let u=null;
@@ -1515,7 +1517,7 @@ function layout(gl,o){
     u.x.push(u.w);u.s+=ch[i];u.w+=advU(ch[i])*k;}
   const dropOf=c=>(+o.drop&&c!==' '&&ovL(c)>gl.upm*.1)?(+o.drop)/1000*fs:0;   /* 꼬리 글자 내리기 — 간격 계산에도 넣어요 */
   /* 덩어리(꼬리 짝) 안의 글자도 각자 원 위 제자리·제 기울기로 놓아요. un.xc = 덩어리 가운데 기준 각 글자 가운데, pts[2] = 몇 번째 글자 */
-  units.forEach(un=>{const h=un.w/2;un.pts=[];un.xc=[];[...un.s].forEach((c,j)=>{un.xc.push(un.x[j]+advU(c)*k/2-h);const dy=dropOf(c),tl=c!==' '&&ovL(c)>gl.upm*.1;if(tl)un.tail=true;const kc=k*sc(c),so=scOff(c);for(const p of glyphPts(gl,c))un.pts.push([un.x[j]+p[0]*kc-h+so[0],p[1]*kc-dy+so[1],j,tl]);});});
+  units.forEach(un=>{const h=un.w/2;un.pts=[];un.xc=[];[...un.s].forEach((c,j)=>{un.xc.push(un.x[j]+advU(c)*k/2-h);const dy=dropOf(c),tl=c!==' '&&ovL(c)>gl.upm*.1;if(tl)un.tail=true;const kc=k*sc(c),so=scOff(c),ay=ajDy(un.i0+j);for(const p of glyphPts(gl,c))un.pts.push([un.x[j]+p[0]*kc-h+so[0],p[1]*kc-dy+so[1]+ay,j,tl]);});});
   const tanOf=t=>s>0?[-Math.sin(t),Math.cos(t)]:[Math.sin(t),-Math.cos(t)];
   const upOf=t=>s>0?[Math.cos(t),Math.sin(t)]:[-Math.cos(t),-Math.sin(t)];
   const org=t=>[cx+R*Math.cos(t),cy+R*Math.sin(t)];
@@ -1596,11 +1598,13 @@ function layout(gl,o){
   units.forEach((un,i)=>{
     const cs=[...un.s],xc=cs.map((c,j)=>un.x[j]+advU(c)*k/2-un.w/2),T0=th[i]+s*xc[0]/Rr;
     cs.forEach((c,j)=>{
-      const ci=un.i0+j,hw=advU(c)*k/2,tj=T0+s*(xc[j]-xc[0])/Rr,T=tanOf(tj),U=upOf(tj);
+      const ci=un.i0+j,hw=advU(c)*k/2,tj=T0+s*(xc[j]-xc[0])/Rr;let T=tanOf(tj),U=upOf(tj);
       let Q=org(tj);   /* 꼬리 짝의 뒤 글자도 원 위 제자리에: 예전엔 꼬리 끝을 축으로 돌려서 ig의 g처럼 꼬리가 긴 글자가 원 안쪽으로 처졌어요 */
       /* 꼬리 글자(y·g·j) 내리기: 원 위에선 꼬리가 자기 몸통 밑 받침처럼 보여 글자가 떠 보여서, 몸통을 원 중심 쪽으로 살짝 내려요 */
       {const dd=dropOf(c)+((un.ad&&c!==' '&&ovL(c)>gl.upm*.1)?un.ad:0)+(un.gd?un.gd[j]:0);if(dd)Q=[Q[0]-dd*U[0],Q[1]-dd*U[1]];
-       const so=scOff(c);if(so[0]||so[1])Q=[Q[0]+so[0]*T[0]+so[1]*U[0],Q[1]+so[0]*T[1]+so[1]*U[1]];}
+       const so=scOff(c);if(so[0]||so[1])Q=[Q[0]+so[0]*T[0]+so[1]*U[0],Q[1]+so[0]*T[1]+so[1]*U[1]];
+       const ay=ajDy(ci);if(ay)Q=[Q[0]+ay*U[0],Q[1]+ay*U[1]];
+       const ar=ajRot(ci);if(ar){const cr=Math.cos(ar),sr=Math.sin(ar),rt=v=>[v[0]*cr-v[1]*sr,v[0]*sr+v[1]*cr];T=rt(T);U=rt(U);}}
       res.ch.push({a:tj,h:hw/Rr,c});
       if(c!==' '&&gl.g[c]&&gl.g[c][1]){const kc=k*sc(c);res.glyphs.push({c,i:ci,M:[kc*T[0],kc*T[1],kc*U[0],kc*U[1],Q[0]-hw*T[0],Q[1]-hw*T[1]]});}
     });
@@ -1628,12 +1632,14 @@ function pathOf(gl,c){return gl.g[c]&&gl.g[c][1]||'';}
 return {layout,bake,match,glyphPts,pathOf};
 })();
 /* 중앙 원형 글자: 코스터·모션 툴과 같은 배치(코어)로 놓고, 폰트 윤곽을 그대로 패스로 그려요 */
-function arcOptical(g,txt,gl,cx,cy,R,fs,fam,lsU,fill,minGap,man,scale,tailGap){
-  const NS='http://www.w3.org/2000/svg';g.innerHTML='';
-  const L=RC.layout(gl,{text:txt||'',R,fs,ls:lsU/fs*1000,gap:(minGap||0)*1000,kern:man,scale,tailGap,dir:'out',pos:0,align:'start',cx,cy});
+function arcOptical(g,txt,gl,cx,cy,R,fs,fam,lsU,fill,minGap,man,scale,tailGap,ex){
+  const NS='http://www.w3.org/2000/svg';g.innerHTML='';ex=ex||{};
+  /* ex: 코스터 도안과 같은 옵션 — dir(바깥/안쪽으로 읽기)·spread·tuck·optical·drop·adj(글자 하나 높이·기울기) */
+  const L=RC.layout(gl,{text:txt||'',R,fs,ls:lsU/fs*1000,gap:(minGap||0)*1000,kern:man,scale,tailGap,dir:ex.dir==='in'?'in':'out',pos:+ex.pos||0,align:'start',
+    spread:!!ex.spread,tuck:ex.tuck!==false,optical:ex.optical!==false,drop:+ex.drop||0,adj:ex.adj||{},cx,cy});
   for(const q of L.glyphs){const e=document.createElementNS(NS,'path');e.setAttribute('d',RC.pathOf(gl,q.c));
     e.setAttribute('transform','matrix('+q.M.map(v=>+v.toFixed(5)).join(' ')+')');e.setAttribute('fill',fill);g.appendChild(e);}
-  g._ch=L.ch;g._Rr=R+fs*.22;
+  g._ch=L.ch;g._L=L;g._Rr=R+fs*.22;
 }
 function arcOpticalOld(g,txt,gl,cx,cy,R,fs,fam,lsU,fill,minGap,man){
   const NS='http://www.w3.org/2000/svg';g.innerHTML='';
@@ -2804,16 +2810,18 @@ const CLK=(function(){
     const fam=C.rt.font?'"RingFont", '+getComputedStyle(document.documentElement).getPropertyValue('--ff'):getComputedStyle(document.documentElement).getPropertyValue('--ff');
     const GL=glyphsFor(C.rt.font,()=>{if(built)rtBuild();});
     if(GL&&C.rt.warp===true)warpText(g,C.rt.text,GL,CX,CY,r,fs,(+C.rt.ls||0)/1000*fs,0,C.rt.c||'#0A0A0A');
-    else if(GL)arcOptical(g,C.rt.text,GL,CX,CY,r,fs,fam,(+C.rt.ls||0)/1000*fs,C.rt.c||'#0A0A0A',(C.rt.gap==null?100:+C.rt.gap)/1000,KOFF?null:C.rt.kern,{'@':(+C.rt.at||100)/100},C.rt.tg==null?6:+C.rt.tg);
+    else if(GL)arcOptical(g,C.rt.text,GL,CX,CY,r,fs,fam,(+C.rt.ls||0)/1000*fs,C.rt.c||'#0A0A0A',(C.rt.gap==null?100:+C.rt.gap)/1000,KOFF?null:C.rt.kern,{'@':(+C.rt.at||100)/100},C.rt.tg==null?6:+C.rt.tg,
+      {dir:C.rt.side,spread:C.rt.spread,tuck:C.rt.tuck,optical:C.rt.optical,drop:C.rt.drop,adj:C.rt.adj});
     else arcText(g,C.rt.text,CX,CY,r,fs,fam,(+C.rt.ls||0)/1000*fs,0,C.rt.c||'#0A0A0A');
     g.setAttribute('fill-opacity',(+C.rt.op||100)/100);
-    RT={g,r,fs};rtSpin(0);knDraw();
+    RT={g,r,fs};rtSpin(0);knDraw();axDraw();
   }
   /* ---- 손 커닝: 일러처럼 글자 사이를 눌러 커서를 놓고 ⌥/Alt + ←→ 로 그 짝 간격만 조절 ---- */
   const KN={on:false,i:0};
   let KOFF=false;   /* 손 커닝 끄고 보기 (전·후 비교용, 저장 안 해요) */
   const knOk=()=>KN.on&&cur==='home'&&el('ed').classList.contains('on')&&RT&&RT.g._ch&&RT.g._ch.length>1&&C.rt.warp!==true;
-  const knAng=i=>{const A=RT.g._ch[i-1],B=RT.g._ch[i];return ((A.a+A.h)+(B.a-B.h))/2;};
+  const knAng=i=>{if(RT.g._L)return RT.g._L.pairAng(i);const A=RT.g._ch[i-1],B=RT.g._ch[i];return ((A.a+A.h)+(B.a-B.h))/2;};
+  const rtSide=()=>C.rt.side==='in'?-1:1;
   let knUI=null;   /* 패널 안의 「지금 짝」 표시 */
   function knDraw(){
     if(!RT)return;const old=RT.g.querySelector('.kn');if(old)old.remove();
@@ -2822,11 +2830,11 @@ const CLK=(function(){
     const ch=RT.g._ch,n=ch.length;KN.i=Math.max(1,Math.min(n-1,KN.i||1));
     const r=RT.r,fs=RT.fs,k=sv('g',{'class':'kn'});k.style.pointerEvents='auto';
     /* 글자 띠 전체를 누를 수 있는 투명 고리 */
-    const hit=sv('circle',{cx:CX,cy:CY,r:(r+fs*.35).toFixed(2),fill:'none',stroke:'rgba(0,0,0,0)','stroke-width':(fs*1.9).toFixed(2)});
+    const sd=rtSide(),hit=sv('circle',{cx:CX,cy:CY,r:(r+sd*fs*.35).toFixed(2),fill:'none',stroke:'rgba(0,0,0,0)','stroke-width':(fs*1.9).toFixed(2)});
     hit.style.pointerEvents='stroke';hit.style.cursor='text';k.appendChild(hit);
     const a=knAng(KN.i),ca=Math.cos(a),sa=Math.sin(a);
-    const v=+((C.rt.kern||{})[KN.i]||0),lr=r+fs*1.25,t=sv('text',{x:(CX+ca*lr).toFixed(2),y:(CY+sa*lr).toFixed(2),'text-anchor':'middle','dominant-baseline':'central',
-      transform:'rotate('+(a*180/Math.PI+90).toFixed(2)+' '+(CX+ca*lr).toFixed(2)+' '+(CY+sa*lr).toFixed(2)+')',fill:'#FF3B30','font-size':Math.max(11,fs*.42).toFixed(1),'font-family':'system-ui,sans-serif'});
+    const v=+((C.rt.kern||{})[KN.i]||0),lr=r+sd*fs*1.25,t=sv('text',{x:(CX+ca*lr).toFixed(2),y:(CY+sa*lr).toFixed(2),'text-anchor':'middle','dominant-baseline':'central',
+      transform:'rotate('+(a*180/Math.PI+(sd>0?90:-90)).toFixed(2)+' '+(CX+ca*lr).toFixed(2)+' '+(CY+sa*lr).toFixed(2)+')',fill:'#FF3B30','font-size':Math.max(11,fs*.42).toFixed(1),'font-family':'system-ui,sans-serif'});
     t.textContent=(v>0?'+':'')+v;k.appendChild(t);
     hit.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.stopPropagation();e.preventDefault();
       const P=toVB(e),c=Math.cos(-rtA*Math.PI/180),s2=Math.sin(-rtA*Math.PI/180),x=P[0]-CX,y=P[1]-CY;   /* 도는 각도를 되돌려 글자 기준 각도로 */
@@ -2851,16 +2859,57 @@ const CLK=(function(){
   },true);
   const kdEnd=()=>{if(!KD)return;const m=KD.moved;KD=null;document.body.style.cursor='';if(m){markDirty();knPanel();}};
   document.addEventListener('pointerup',kdEnd,true);document.addEventListener('pointercancel',kdEnd,true);
-  document.addEventListener('click',e=>{if(!knOk())return;const t=e.target;if(t.closest&&t.closest('#ed,#nav,button,a,input'))return;e.stopPropagation();e.preventDefault();},true);   /* 조절 중엔 원을 눌러도 작품으로 넘어가지 않게 */
+  document.addEventListener('click',e=>{if(!knOk()&&!axOk())return;const t=e.target;if(t.closest&&t.closest('#ed,#nav,button,a,input'))return;e.stopPropagation();e.preventDefault();},true);   /* 조절 중엔 원을 눌러도 작품으로 넘어가지 않게 */
+  /* ---- 기울기 선 · 글자 하나 미세 조정 (원형 코스터 도안과 같아요) ----
+     글자마다 그 글자의 세로 축을 길게 그어 보여 줘요. 선이 가운데 파란 점을 지나면 원 중심을 정확히 향하는 거예요.
+     글자를 누르면 골라지고(여러 개), 고른 글자는 패널에서 높이·기울기를 따로 조정해요 */
+  const AXS={on:false,only:new Set(),cur:null};
+  const axOk=()=>AXS.on&&cur==='home'&&el('ed').classList.contains('on')&&RT&&RT.g._L&&C.rt.warp!==true;
+  function axDraw(){
+    if(!RT)return;const old=RT.g.querySelector('.ax');if(old)old.remove();
+    if(!axOk())return;
+    const L=RT.g._L,GLr=glyphsFor(C.rt.font,()=>{}),fs=RT.fs,k=sv('g',{'class':'ax'});k.style.pointerEvents='auto';if(!GLr)return;
+    const ln=sv('g',{stroke:'#3B82F6','stroke-width':1.2,opacity:.8,fill:'none'});ln.style.pointerEvents='none';
+    for(const q of L.glyphs){if(AXS.only.size&&!AXS.only.has(q.i))continue;const aw=GLr.g[q.c][0],bx=q.M[0]*aw/2+q.M[4],by=q.M[1]*aw/2+q.M[5],kk=Math.hypot(q.M[2],q.M[3]),ux=q.M[2]/kk,uy=q.M[3]/kk;
+      /* 글자 세로 축을 그대로 늘여서: 한쪽은 글자 꼭대기 너머, 다른 쪽은 중심에 가장 가까운 곳까지 (안쪽으로 읽을 때도 중심을 지나요) */
+      const tc=(CX-bx)*ux+(CY-by)*uy,t0=Math.min(-fs*.15,tc),t1=Math.max(fs*1.15,tc),pa=sv('path',{d:'M'+(bx+ux*t0).toFixed(2)+' '+(by+uy*t0).toFixed(2)+'L'+(bx+ux*t1).toFixed(2)+' '+(by+uy*t1).toFixed(2)});
+      if(AXS.cur===q.i){pa.setAttribute('stroke','#FF3B30');pa.setAttribute('stroke-width','2');}ln.appendChild(pa);}
+    k.appendChild(ln);const dot=sv('circle',{cx:CX,cy:CY,r:5,fill:'#3B82F6'});dot.style.pointerEvents='none';k.appendChild(dot);
+    const sd=rtSide(),hit=sv('circle',{cx:CX,cy:CY,r:(RT.r+sd*fs*.35).toFixed(2),fill:'none',stroke:'rgba(0,0,0,0)','stroke-width':(fs*1.9).toFixed(2)});
+    hit.style.pointerEvents='stroke';hit.style.cursor='pointer';k.appendChild(hit);
+    hit.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.stopPropagation();e.preventDefault();
+      const P=toVB(e),c=Math.cos(-rtA*Math.PI/180),s2=Math.sin(-rtA*Math.PI/180),x=P[0]-CX,y=P[1]-CY,ang=Math.atan2(x*s2+y*c,x*c-y*s2);
+      let best=-1,bd=1e9;L.ch.forEach((o,i)=>{if(o.c===' ')return;const d=Math.abs(((ang-o.a)%(2*Math.PI)+3*Math.PI)%(2*Math.PI)-Math.PI);if(d<bd){bd=d;best=i;}});
+      if(best<0)return;
+      /* 처음 누르면 고르고, 이미 고른 글자를 누르면 그 글자로 바뀌고, 한 번 더 누르면 빠져요 */
+      if(!AXS.only.has(best)){AXS.only.add(best);AXS.cur=best;}else if(AXS.cur!==best)AXS.cur=best;else{AXS.only.delete(best);AXS.cur=AXS.only.size?[...AXS.only].pop():null;}
+      axDraw();buildEditor();});
+    RT.g.appendChild(k);
+  }
+  function axMode(v){AXS.on=!!v;if(AXS.on&&KN.on){KN.on=false;knUI=null;}if(!AXS.on){AXS.only.clear();AXS.cur=null;}rtBuild();}
+  function adjSet(i,key,v){if(!C.rt.adj||typeof C.rt.adj!=='object')C.rt.adj={};const a=Object.assign({},C.rt.adj[i]||{});a[key]=+(+v).toFixed(2);
+    if(!a.dy&&!a.rot)delete C.rt.adj[i];else C.rt.adj[i]=a;rtBuild();markDirty();}
+  window.addEventListener('keydown',e=>{
+    if(!axOk())return;const a=document.activeElement;if(a&&(a.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)))return;
+    if(e.key==='Escape'){e.preventDefault();e.stopPropagation();axMode(false);buildEditor();return;}
+    if(AXS.cur==null||(e.key!=='ArrowUp'&&e.key!=='ArrowDown'))return;
+    e.preventDefault();e.stopPropagation();const sg=e.key==='ArrowUp'?1:-1,o=(C.rt.adj||{})[AXS.cur]||{};
+    if(e.altKey)adjSet(AXS.cur,'rot',(+o.rot||0)+sg*(e.shiftKey?1:.1));else adjSet(AXS.cur,'dy',(+o.dy||0)+sg*(e.shiftKey?25:5));
+    buildEditor();
+  },true);
   function knPanel(){if(!knUI)return;knUI();}
   function knSet(i,v){if(!C.rt.kern||typeof C.rt.kern!=='object')C.rt.kern={};v=Math.max(-500,Math.min(1500,Math.round(v)));
     if(v)C.rt.kern[i]=v;else delete C.rt.kern[i];rtBuild();knPanel();markDirty();}
-  function knMode(v){KN.on=!!v;if(KN.on&&!KN.i)KN.i=1;rtBuild();}
+  function knMode(v){KN.on=!!v;if(KN.on&&!KN.i)KN.i=1;if(KN.on&&AXS.on){AXS.on=false;AXS.only.clear();AXS.cur=null;}rtBuild();}
   /* 문장을 고치면 바뀌지 않은 앞뒤 부분의 손 커닝은 그대로 따라가요 */
   function knRemap(a,b){const K=C.rt.kern;if(!K||!Object.keys(K).length)return;
     const A=[...(a||'')],B=[...(b||'')];let p=0;while(p<A.length&&p<B.length&&A[p]===B[p])p++;
     let q=0;while(q<A.length-p&&q<B.length-p&&A[A.length-1-q]===B[B.length-1-q])q++;
     const o={};for(const key in K){const i=+key;if(i<=p)o[i]=K[key];else if(i>=A.length-q)o[i+B.length-A.length]=K[key];}C.rt.kern=o;}
+  function adjRemap(a,b){const K=C.rt.adj;if(!K||!Object.keys(K).length)return;
+    const A=[...(a||'')],B=[...(b||'')];let p=0;while(p<A.length&&p<B.length&&A[p]===B[p])p++;
+    let q=0;while(q<A.length-p&&q<B.length-p&&A[A.length-1-q]===B[B.length-1-q])q++;
+    const o={};for(const key in K){const i=+key;if(i<p)o[i]=K[key];else if(i>=A.length-q)o[i+B.length-A.length]=K[key];}C.rt.adj=o;AXS.only.clear();AXS.cur=null;}
   window.addEventListener('keydown',e=>{
     if(!knOk())return;const a=document.activeElement;if(a&&(a.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)))return;
     const n=RT.g._ch.length;
@@ -2870,7 +2919,7 @@ const CLK=(function(){
     if(e.altKey){const st=(e.shiftKey?50:10)*((e.metaKey||e.ctrlKey)?5:1);knSet(KN.i,+((C.rt.kern||{})[KN.i]||0)+s*st);}
     else{KN.i=Math.max(1,Math.min(n-1,KN.i+s));knDraw();knPanel();}
   },true);
-  function rtSpin(dt){if(!RT)return;if(KN.on){if(knOk())dt=0;else if(RT.g._ch&&!(cur==='home'&&el('ed').classList.contains('on'))){KN.on=false;knUI=null;knDraw();}}rtA=(rtA+(+C.rt.speed||0)*(C.rt.dir<0?-1:1)*dt/1000)%360;RT.g.setAttribute('transform','rotate('+rtA.toFixed(3)+' '+CX+' '+CY+')');}
+  function rtSpin(dt){if(!RT)return;if(AXS.on){if(axOk())dt=0;else if(!(cur==='home'&&el('ed').classList.contains('on'))){AXS.on=false;axDraw();}}if(KN.on){if(knOk())dt=0;else if(RT.g._ch&&!(cur==='home'&&el('ed').classList.contains('on'))){KN.on=false;knUI=null;knDraw();}}rtA=(rtA+(+C.rt.speed||0)*(C.rt.dir<0?-1:1)*dt/1000)%360;RT.g.setAttribute('transform','rotate('+rtA.toFixed(3)+' '+CX+' '+CY+')');}
   /* 호버하면 대표 사진이 직사각형 팝업으로 떠요 */
   let pop=null,popOn=false;
   const coverOf=p=>p.cover||((p.blocks||[]).find(b=>b.type==='image'&&b.asset)||{}).asset||'';
@@ -3569,14 +3618,22 @@ const CLK=(function(){
     s3.appendChild(Co('색',()=>C.s.c,v=>{C.s.c=v;}));if(C.needle!=='compass')b.appendChild(s3);
     const st=sec('원형 텍스트');
     st.appendChild(Tg('시계 둘레에 글자 돌리기',()=>C.rt.on,v=>{C.rt.on=v;}));
-    st.appendChild(mkField('문장',()=>C.rt.text,v=>{knRemap(C.rt.text,v);C.rt.text=v;apply();},'예: Park Seoyeon — Graphic Designer — '));
+    st.appendChild(mkField('문장',()=>C.rt.text,v=>{knRemap(C.rt.text,v);adjRemap(C.rt.text,v);C.rt.text=v;apply();},'예: Park Seoyeon — Graphic Designer — '));
     st.appendChild(note('쓴 문장이 한 번만 둘레를 따라 돌아요. 이 폰트는 영문·숫자·기본 기호만 있어요 (· 가운뎃점은 없어요).'));
     st.appendChild(Tg('글자를 원 따라 휘기',()=>C.rt.warp===true,v=>{C.rt.warp=v;}));
-    if(C.rt.warp!==true)st.appendChild(R('붙는 짝 최소 간격',0,200,1,()=>C.rt.gap==null?100:+C.rt.gap,v=>{C.rt.gap=v;}));
+    if(C.rt.warp!==true){
+      st.appendChild(Sg([['out','바깥쪽으로 읽기'],['in','안쪽으로 읽기']],()=>C.rt.side==='in'?'in':'out',v=>{C.rt.side=v;}));
+      st.appendChild(Tg('한 바퀴에 고르게 펼치기',()=>!!C.rt.spread,v=>{C.rt.spread=v;}));
+      st.appendChild(Tg('꼬리 짝 붙이기 (sy·oy·ig)',()=>C.rt.tuck!==false,v=>{C.rt.tuck=v;}));
+      st.appendChild(R('꼬리 글자 내리기',0,120,1,()=>+C.rt.drop||0,v=>{C.rt.drop=v;}));
+      st.appendChild(Tg('글자끼리 안 닿게 보정',()=>C.rt.optical!==false,v=>{C.rt.optical=v;buildEditor();}));}
+    if(C.rt.warp!==true&&C.rt.optical!==false)st.appendChild(R('붙는 짝 최소 간격',0,200,1,()=>C.rt.gap==null?100:+C.rt.gap,v=>{C.rt.gap=v;}));
     st.appendChild(note('끄면(기본) 글자를 똑바로 세우고, 곡선 때문에 붙는 짝(hf, oy 등)만 벌려요. 「붙는 짝 최소 간격」은 이웃 글자끼리 가장 가까운 곳이 이것보다 좁아지지 않게 해요 (1000 = 글자 크기). 켜면 글자 모양을 원 따라 구부려요.'));
     if(C.rt.warp!==true){
       const kb=ce('div','bts');
       kb.appendChild(mkBtn(KN.on?'손 커닝 끝내기':'원 위에서 직접 간격 조절',()=>{knMode(!KN.on);buildEditor();}));
+      {const ab=mkBtn(AXS.on?'● 기울기 선 끄기':'기울기 선 · 글자 하나 조정',()=>{axMode(!AXS.on);buildEditor();});if(AXS.on)ab.style.cssText='background:#3B82F6;border-color:#3B82F6;color:#fff';kb.appendChild(ab);}
+      {const na=Object.keys(C.rt.adj||{}).length;if(na)kb.appendChild(mkBtn('높이·기울기 모두 되돌리기 ('+na+')',()=>{if(!confirm('글자 '+na+'개의 높이·기울기 조정을 모두 되돌릴까요?'))return;C.rt.adj={};rtBuild();markDirty();buildEditor();}));}
       if(Object.keys(C.rt.kern||{}).length){const vb=mkBtn(KOFF?'● 손 커닝 전 (다시 켜기)':'손 커닝 전·후 보기',()=>{KOFF=!KOFF;rtBuild();buildEditor();});if(KOFF)vb.style.cssText='background:#FF3B30;border-color:#FF3B30;color:#fff';kb.appendChild(vb);}
       const nk=Object.keys(C.rt.kern||{}).length;
       if(nk)kb.appendChild(mkBtn('손 커닝 모두 지우기 ('+nk+')',()=>{if(!confirm('손으로 조절한 간격 '+nk+'곳을 모두 지울까요?'))return;C.rt.kern={};rtBuild();markDirty();buildEditor();}));
@@ -3593,6 +3650,19 @@ const CLK=(function(){
         knUI();
         st.appendChild(note('글자 띠에서 글자 사이를 누르면 그 짝이 골라지고 사이에 빨간 숫자가 떠요. 그대로, 또는 화면 빈 곳을 누른 채 좌우로 밀면 간격이 바뀌어요 (오른쪽 = 벌리기, ⇧ = 세밀하게). 키보드도 돼요: ← → 짝 옮기기, ⌥(Alt) + ← → 10씩 (⇧ 50씩). 1000 = 글자 크기로 일러 커닝 값과 같은 단위예요. Esc로 끝내요.'));
       }else knUI=null;
+    }
+    if(C.rt.warp!==true&&AXS.on){
+      if(!AXS.only.size)st.appendChild(note('글자마다 세로 축을 파란 선으로 그어 보여 줘요. 선이 가운데 파란 점을 지나면 원 중심을 정확히 향하는 거예요. 글자 띠에서 글자를 누르면 그 글자만 골라져서 아래에서 높이·기울기를 따로 조정할 수 있어요 (여러 개 가능). 도는 건 잠시 멈춰요. Esc로 끝내요.'));
+      else{const chs=[...(C.rt.text||'')];
+        [...AXS.only].sort((x,y)=>x-y).forEach(i=>{const box=ce('div');box.style.cssText='border:1px solid '+(AXS.cur===i?'#FF3B30':'var(--line,#e6e6e6)')+';border-radius:4px;padding:6px 8px;margin:6px 0';
+          const hd=ce('div');hd.style.cssText='display:flex;justify-content:space-between;align-items:center;cursor:pointer';const nm=ce('span');nm.textContent=(i+1)+'번째 글자  '+(chs[i]||'');
+          const x=mkBtn('빼기',()=>{AXS.only.delete(i);if(AXS.cur===i)AXS.cur=AXS.only.size?[...AXS.only].pop():null;axDraw();buildEditor();});hd.append(nm,x);hd.onclick=ev=>{if(ev.target===x)return;AXS.cur=i;axDraw();buildEditor();};box.appendChild(hd);
+          const o=()=>(C.rt.adj||{})[i]||{};
+          box.appendChild(R('높이',-80,80,1,()=>+o().dy||0,v=>adjSet(i,'dy',v)));
+          box.appendChild(R('기울기',-6,6,.05,()=>+o().rot||0,v=>adjSet(i,'rot',v),'°'));
+          box.appendChild(mkBtn('되돌리기',()=>{if(C.rt.adj)delete C.rt.adj[i];rtBuild();markDirty();buildEditor();}));
+          st.appendChild(box);});
+        st.appendChild(note('높이: 1000 = 글자 크기, + 는 바깥(위)쪽. 기울기: + 는 시계 방향, 글자 바닥 가운데가 축이에요. 키보드 ↑↓(높이 5씩, ⇧ 25씩), ⌥↑↓(기울기 0.1°씩, ⇧ 1°씩)는 빨간 선 글자에만 적용돼요. 이미 고른 글자를 누르면 그 글자로 바뀌고, 한 번 더 누르면 빠져요.'));}
     }
     st.appendChild(R('글자 크기',10,90,1,()=>+C.rt.size,v=>{C.rt.size=v;}));
     if(C.rt.warp!==true)st.appendChild(R('@ 크기 (%)',40,130,1,()=>+C.rt.at||100,v=>{C.rt.at=v;}));
