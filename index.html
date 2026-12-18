@@ -2939,12 +2939,13 @@ const CLK=(function(){
     /* 사진을 켜면 제목은 사진 아래에 */
     cap.textContent=C.ini.mode==='title'?(pp.title||pp.id):'';
     cap.style.fontSize=(+C.ini.tsize||17)+'px';
-    if(im.dataset.id!==id){im.style.visibility='hidden';im.dataset.id=id;
-      trimmed(id).then(u=>{if(req!==popReq&&im.dataset.id!==id)return;im.src=u;im.onload=()=>{im.style.visibility='';movePop(lastPE);};});}
+    /* 사진이 다 불러와진 뒤에 사진과 제목이 함께 떠요 (제목만 먼저 뜨지 않게) */
+    if(im.dataset.id!==id){im.style.visibility='hidden';im.dataset.id=id;im.dataset.ready='';
+      trimmed(id).then(u=>{if(req!==popReq&&im.dataset.id!==id)return;im.onload=()=>{if(im.dataset.id!==id)return;im.dataset.ready='1';im.style.visibility='';movePop(lastPE);if(popOn&&popReq===req)pop.classList.add('on');};im.src=u;});}
     pop.className=C.pop.ratio==='orig'?'orig':'';
     pop.style.width=(+C.pop.w||260)+'px';
     pop.querySelector('.pimg').style.aspectRatio=C.pop.ratio==='3x4'?'3 / 4':C.pop.ratio==='4x3'?'4 / 3':C.pop.ratio==='1x1'?'1 / 1':'';
-    popOn=true;movePop(e);requestAnimationFrame(()=>{if(popOn)pop.classList.add('on');});
+    popOn=true;movePop(e);if(im.dataset.ready==='1')requestAnimationFrame(()=>{if(popOn&&popReq===req)pop.classList.add('on');});
   }
   let lastPE=null;
   function movePop(e){
@@ -3439,7 +3440,25 @@ const CLK=(function(){
     sHand.setAttribute('x1',CX-Math.cos(as)*C.s.tail);sHand.setAttribute('y1',CY-Math.sin(as)*C.s.tail);
     sHand.setAttribute('x2',CX+Math.cos(as)*C.s.len);sHand.setAttribute('y2',CY+Math.sin(as)*C.s.len);
     nodes.forEach(n=>{const hov=(HOV===n&&n.vis>.15);
-      n.tx.classList.toggle('on',hov&&C.ini.mode==='ini');n.lb.classList.toggle('on',hov&&C.ini.mode==='title'&&!popOn);});
+      n.tx.classList.toggle('on',hov&&C.ini.mode==='ini');n.lb.classList.toggle('on',hov&&C.ini.mode==='title'&&!popOn&&!popWill(n));});
+    maskUpd();
+  }
+  /* 사진 팝업을 쓰면 원 옆 제목은 띄우지 않고, 제목은 사진 아래에만 */
+  function popWill(n){return C.pop.on&&FINE&&!!coverOf(byId(n.id)||n.p);}
+  /* 「사진과 겹친 다른 원은 사진 아래로」: 사진 자리만큼 다른 원을 가려서 사진 밑에 있는 것처럼 (올린 원은 그대로 위) */
+  let PM=null;
+  function maskUpd(){
+    const want=popOn&&C.pop.under&&C.pop.on;let r=null;
+    if(want){
+      if(C.pop.pos==='center'){if(PIC&&PIC.classList.contains('on')){const im=PIC.im;r=[+im.getAttribute('x'),+im.getAttribute('y'),+im.getAttribute('width'),+im.getAttribute('height')];}}
+      else if(pop&&pop.classList.contains('on')){const b=pop.querySelector('.pimg').getBoundingClientRect(),M=dial.getScreenCTM();
+        if(M&&b.width){const I=M.inverse(),pt=dial.createSVGPoint();pt.x=b.left;pt.y=b.top;const a=pt.matrixTransform(I);pt.x=b.right;pt.y=b.bottom;const c=pt.matrixTransform(I);r=[a.x,a.y,c.x-a.x,c.y-a.y];}}}
+    if(!r){if(PM&&PM.used){nodes.forEach(n=>n.g.removeAttribute('mask'));PM.used=false;}return;}
+    if(!PM){let df=dial.querySelector('defs');if(!df){df=sv('defs',{});dial.insertBefore(df,dial.firstChild);}
+      const m=sv('mask',{id:'popMask',maskUnits:'userSpaceOnUse',x:-20000,y:-20000,width:40000,height:40000});
+      m.appendChild(sv('rect',{x:-20000,y:-20000,width:40000,height:40000,fill:'#fff'}));const h=sv('rect',{fill:'#000'});m.appendChild(h);df.appendChild(m);PM={m,h,used:false};}
+    PM.h.setAttribute('x',r[0]);PM.h.setAttribute('y',r[1]);PM.h.setAttribute('width',Math.max(0,r[2]));PM.h.setAttribute('height',Math.max(0,r[3]));
+    nodes.forEach(n=>{if(n===HOV)n.g.removeAttribute('mask');else n.g.setAttribute('mask','url(#popMask)');});PM.used=true;
   }
   /* 스크롤은 끝이 없어요: 내릴수록 원이 궤도를 벗어나 새로 흩어지고, 올리면 돌아와요 */
   const extraH=()=>Math.max(1,el('homeScroll').offsetHeight-window.innerHeight);
@@ -3624,6 +3643,8 @@ const CLK=(function(){
     s5.appendChild(mkToggle('대표 사진 팝업',()=>C.pop.on,v=>{C.pop.on=v;if(!v)hidePop();buildEditor();}));
     if(C.pop.on){
       s5.appendChild(Sg([['center','화면 가운데'],['side','원 옆']],()=>C.pop.pos==='center'?'center':'side',v=>{C.pop.pos=v;hidePop();},true));
+      s5.appendChild(mkToggle('사진과 겹친 다른 원은 사진 아래로',()=>!!C.pop.under,v=>{C.pop.under=v;markDirty();buildEditor();}));
+      s5.appendChild(note(C.pop.under?'사진과 겹친 회색 원은 사진 밑으로 가려져요. 마우스를 올린 원은 그대로 사진 위에 보여요.':'끄면 사진이 모든 원 밑에 깔려요. 켜면 마우스를 올린 원만 사진 위에 남고, 겹친 다른 원은 사진 밑으로 가려요.'));
       if(C.pop.pos==='center'){s5.appendChild(R('사진 크기',20,90,1,()=>+C.pop.cs||40,v=>{C.pop.cs=v;},'%'));
         s5.appendChild(note('원에 올리면 시계 한가운데에 그 작품의 대표 사진이 원래 비율 그대로 떠요. 크기는 시계판 지름 대비예요(긴 쪽 기준). 원형 글자·제목·원·바늘은 모두 사진 위에 보여요.'));}
       else{s5.appendChild(R('사진 크기',140,520,10,()=>+C.pop.w,v=>{C.pop.w=v;},'px'));
