@@ -1328,13 +1328,30 @@ function previewReveal(){const g=grid();if(!g)return;const c=rvCfg();
   els.forEach((e,i)=>setTimeout(()=>e.classList.add('in'),60+i*90));
   setTimeout(()=>els.forEach(e=>e.classList.remove('rv','in')),c.t*1000+els.length*90+200);
 }
+/* 보는 화면에서만: 창이 좁아져 글이 칸을 넘치면, 넘친 만큼 그 아래 블록들을 밀어 내려요 (저장된 배치는 그대로).
+   넓은 화면에서 안 넘치면 아무것도 안 움직여요. 휴대폰(900px 이하)은 원래 위에서 아래로 쌓여서 해당 없어요 */
+function flowFix(g){
+  if(!g||!g.isConnected||!g._list)return;
+  const els=[...g.querySelectorAll('.gb')];
+  els.forEach(e=>place(e,e._b));
+  if(EDIT||window.innerWidth<=900){sizeRows(g);return;}
+  const M=gm(g),ext=new Map(),ins={};
+  els.forEach(e=>{if(!e._tx)return;const b=e._b,t=e._tx,fl=t.style.flex;t.style.flex='none';const h=t.offsetHeight;t.style.flex=fl;
+    const cap=e.querySelector('.cap'),need=Math.max(1,Math.ceil((h+(cap?cap.offsetHeight+7:0))/(M.rowH+M.vg)-.02))   /* 아래 칸 사이 여백 안에서 끝나면 괜찮아요 */,x=Math.max(0,need-b.gh);
+    if(x){ext.set(e,x);const r=b.gy+b.gh-1;ins[r]=Math.max(ins[r]||0,x);}});
+  if(!ext.size){sizeRows(g);return;}
+  const rs=Object.keys(ins).map(Number).sort((a,b)=>a-b),shift=row=>rs.reduce((m,r)=>r<row?m+ins[r]:m,0);
+  let bot=0;
+  els.forEach(e=>{const b=e._b,y=b.gy+shift(b.gy),h=b.gh+(ext.get(e)||0);e.style.gridRow=y+' / span '+h;bot=Math.max(bot,y+h-1);});
+  g.style.gridTemplateRows='repeat('+Math.max(1,bot)+',var(--rowh,40px))';
+}
 function renderProject(){
   const p=byId(SEL);if(!p)return;
   renderHeadOnly();
   host.innerHTML='';if(ro){ro.disconnect();ro=null;}
   const list=p.blocks,g=ce('div','fgrid');g._list=list;host.appendChild(g);
   ro=new ResizeObserver(()=>{const M=gm(g);g.style.setProperty('--rowh',M.rowH+'px');
-    requestAnimationFrame(()=>{fitAll(g);if(EDIT)g.querySelectorAll('.gb').forEach(checkOverflow);});});
+    requestAnimationFrame(()=>{fitAll(g);flowFix(g);if(EDIT)g.querySelectorAll('.gb').forEach(checkOverflow);});});
   ro.observe(g);
   if(needsMig(list)){
     const ld=ce('div','loading');ld.textContent='격자에 맞추는 중…';g.appendChild(ld);
@@ -1347,6 +1364,7 @@ function renderProject(){
   [...list].sort((a,b)=>(a.gy-b.gy)||(a.gx-b.gx)).forEach(b=>g.appendChild(gBlock(b,list,g)));
   sizeRows(g);
   requestAnimationFrame(()=>g.querySelectorAll('.gb').forEach(x=>{if(x._svg)recolorSVG(x._svg,x._b);}));
+  if(!EDIT){requestAnimationFrame(()=>flowFix(g));if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>flowFix(g));}
   if(EDIT)wireEmpty(g);else setupReveal(g);
   markSel();applyLayout();curApply();
 }
